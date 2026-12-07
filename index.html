@@ -1928,7 +1928,7 @@ function cloudRender(ok, name, sub){
   if(badge && ok) badge.style.display = 'none';
 }
 function cloudPing(){
-  return fetch('api/ping', { headers: cloudHeaders(), cache:'no-store' })
+  return fetch('/api/ping', { headers: cloudHeaders(), cache:'no-store' })
     .then(function(res){
       if(res.status === 401){ cloudNeedKey(); return false; }
       if(!res.ok) throw new Error('HTTP ' + res.status);
@@ -1947,7 +1947,7 @@ function cloudPing(){
 /* 拉取云端 → 合并进本机（不覆盖更晚的本机记录） */
 function cloudPull(){
   if(!cloud.ok) return Promise.resolve(0);
-  return cloudFetch('api/records').then(function(res){
+  return cloudFetch('/api/records').then(function(res){
     var remote = res.records || [];
     var gone = res.deleted || [];
     var localMap = {};
@@ -1986,7 +1986,7 @@ function cloudPush(list){
   var p = Promise.resolve(0);
   batches.forEach(function(batch){
     p = p.then(function(n){
-      return cloudFetch('api/records', { method:'POST', body: JSON.stringify({ records: batch }) })
+      return cloudFetch('/api/records', { method:'POST', body: JSON.stringify({ records: batch }) })
         .then(function(res){ return n + (res.saved || batch.length); });
     });
   });
@@ -1995,13 +1995,13 @@ function cloudPush(list){
 /* 一条记录变动后的增量同步：只推这一条，快且省流量 */
 function cloudPushOne(rec){
   if(!cloud.ok || !rec) return Promise.resolve();
-  return cloudFetch('api/records', { method:'POST', body: JSON.stringify({ records:[rec] }) })
+  return cloudFetch('/api/records', { method:'POST', body: JSON.stringify({ records:[rec] }) })
     .then(function(){ cloud.lastSync = Date.now(); cloudRender(true, '云端账本已就绪', '最近同步：' + fmtTime(cloud.lastSync)); })
     .catch(function(e){ cloudRender(false, '上传失败', e.message + '；记录已存本机，稍后可点「立即同步」重试。'); });
 }
 function cloudDeleteOne(id){
   if(!cloud.ok || !id) return Promise.resolve();
-  return cloudFetch('api/records?id=' + encodeURIComponent(id), { method:'DELETE' })
+  return cloudFetch('/api/records?id=' + encodeURIComponent(id), { method:'DELETE' })
     .catch(function(e){ cloudRender(false, '云端删除失败', e.message + '；可点「立即同步」修正。'); });
 }
 /* 完整双向同步：先拉云端（含删除标记）→ 再把本机现有记录推上去。
@@ -2047,7 +2047,7 @@ function cloudBuildExcel(){
   }).then(function(recs){
     var bytes = RLX.buildLedgerXlsx({ records:recs, cats:cats });
     setMaskSub('正在上传到云端…');
-    return fetch('api/ledger.xlsx', {
+    return fetch('/api/ledger.xlsx', {
       method:'PUT',
       headers: cloudHeaders(),
       body: bytes,
@@ -2073,7 +2073,7 @@ function cloudOpenExcel(){
   var btn = $('#clOpenBtn');
   btn.disabled = true;
   toast('正在读取云端 Excel…');
-  fetch('api/ledger.xlsx?download=1', { headers: cloudHeaders(), cache:'no-store' })
+  fetch('/api/ledger.xlsx?download=1', { headers: cloudHeaders(), cache:'no-store' })
     .then(function(res){
       if(res.status === 401){ cloudNeedKey(); throw new Error('需要访问口令'); }
       if(!res.ok) return res.text().then(function(t){
