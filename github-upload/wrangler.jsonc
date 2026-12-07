@@ -1,0 +1,30 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "recycle-ledger",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-07",
+
+  "assets": {
+    "directory": "./public/",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"]
+  },
+
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "recycle-ledger",
+      "database_id": "fc269b6d-c2cc-482f-ac51-a4c5a8ec6853"
+    }
+  ]
+
+  /* 未启用 R2：不生成云端 Excel，记账与多设备同步不受影响。
+     如以后要启用「云端 Excel」：
+     1) 后台建 R2 桶 recycle-ledger；
+     2) 在上面 d1_databases 之后加（注意前面的英文逗号）：
+        "r2_buckets": [{ "binding": "LEDGER", "bucket_name": "recycle-ledger" }]
+     3) 重新部署，页面会自动显示那两个 Excel 按钮，无需改网页代码。
+
+     访问口令不要写在这里（会进代码库）。在 Cloudflare 后台 → 你的 Worker
+     → Settings → Variables and Secrets → Add secret，名称 LEDGER_TOKEN，填你的口令。 */
+}
