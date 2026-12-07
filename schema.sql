@@ -1,0 +1,11 @@
+CREATE TABLE IF NOT EXISTS records (
+  id   TEXT PRIMARY KEY,
+  ts   INTEGER NOT NULL,
+  data TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_records_ts ON records(ts);
+CREATE TABLE IF NOT EXISTS deleted (
+  id TEXT PRIMARY KEY,
+  ts INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_deleted_ts ON deleted(ts);
