@@ -280,6 +280,23 @@ input[type=text]{outline:none}
   font-weight:600;font-size:13.5px;border:1px solid #cfe9da;flex:0 0 auto}
 .rangeTip{font-size:12px;color:var(--muted);margin:-4px 0 11px 2px;font-variant-numeric:tabular-nums}
 
+/* ---------- 云端账本 ---------- */
+.cloudbox{background:#f2f9f5;border:1px solid #d5ecdf;border-radius:12px;padding:12px 13px;margin-bottom:11px}
+.clbadge{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:700;
+  padding:2px 9px;border-radius:20px;margin-bottom:7px;letter-spacing:.3px;background:#f0f2f1;color:#8b978f}
+.clbadge.ok{background:#e9f7ef;color:var(--green-d)}
+.clbadge.bad{background:#fdeeec;color:#b93a2d}
+.clbadge .dot{width:6px;height:6px;border-radius:50%;background:currentColor;flex:0 0 auto}
+.clrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.clbtn{flex:1;min-width:92px;height:38px;border-radius:9px;border:1px solid #cfe9da;background:#fff;
+  color:var(--green-d);font-size:13px;font-weight:600;padding:0 6px}
+.clbtn:disabled{opacity:.5}
+.clkey{display:flex;gap:7px;margin-top:9px}
+.clkey input{flex:1;min-width:0;height:38px;border:1px solid #dbe5df;border-radius:9px;padding:0 11px;
+  font-size:13px;background:#fff;outline:none}
+.clkey button{height:38px;padding:0 14px;border-radius:9px;border:1px solid #cfe9da;background:#fff;
+  color:var(--green-d);font-size:13px;font-weight:600}
+
 /* ---------- 数据文件 ---------- */
 .dfbox{background:#f7faf8;border:1px solid #e6ece8;border-radius:12px;padding:12px 13px;margin-bottom:11px}
 .dfbox .nm{font-size:14.5px;font-weight:700;color:var(--text);word-break:break-all;line-height:1.4}
@@ -343,8 +360,8 @@ input[type=text]{outline:none}
     <!-- ================= 收货录入 ================= -->
     <section id="view-entry" class="view on">
       <div class="ios-alert" id="iosAlert">
-        <b>⚠️ iPhone 上数据不会自动长期保存</b>
-        <span>iOS 会在关闭浏览器或久未打开后清空网页数据。每记完账，请点下面按钮把数据存成文件；下次打开再从「数据文件」页载入它。</span>
+        <b>⚠️ 云端未连接，数据暂存在本机</b>
+        <span>iOS 会在关闭浏览器或久未打开后清空网页数据。请到「数据文件」页检查云端连接；若云端连不上，每记完账点下面按钮存成文件，下次打开再载入。</span>
         <button type="button" id="iosSaveBtn">立即保存数据文件</button>
         <div class="gap9"></div>
         <button type="button" id="iosLoadBtn" style="background:#fff;color:#8a6413;border:1.5px solid #e0c685">载入以前保存的数据文件</button>
@@ -416,7 +433,7 @@ input[type=text]{outline:none}
         <input id="remark" type="text" placeholder="如：老李 / 三轮车 / 已结清" autocomplete="off" />
       </div>
 
-      <p class="foot">收好货，记好账 · 数据不上网，保存在本机浏览器。<br />建议在「数据文件」页绑定一份 Excel，数据随时可迁移到其他电脑。</p>
+      <p class="foot" id="entryFoot">收好货，记好账 · 数据自动存到云端，多设备共用一份账。<br />断网时先存本机，联网后到「数据文件」页点一次「立即同步」即可。</p>
     </section>
 
     <!-- ================= 历史台账 ================= -->
@@ -464,6 +481,27 @@ input[type=text]{outline:none}
 
     <!-- ================= 数据文件 ================= -->
     <section id="view-data" class="view">
+      <div class="card">
+        <label class="lb"><span class="n">☁</span>云端账本（多设备共用）</label>
+        <div class="cloudbox">
+          <span class="clbadge" id="clBadge"><span class="dot"></span>未连接</span>
+          <div class="nm" id="clName">正在检测云端…</div>
+          <div class="sb" id="clSub">记录将自动存到云端，手机、平板、电脑看到同一份账。</div>
+          <div class="clrow">
+            <button class="clbtn" id="clSyncBtn" type="button">立即同步</button>
+            <button class="clbtn" id="clExcelBtn" type="button">生成云端 Excel</button>
+            <button class="clbtn" id="clOpenBtn" type="button">打开云端 Excel</button>
+          </div>
+          <div class="clkey" id="clKeyRow" style="display:none">
+            <input id="clKeyInput" type="password" placeholder="输入访问口令" autocomplete="off" />
+            <button type="button" id="clKeyBtn">确定</button>
+          </div>
+        </div>
+        <p class="tip">· 每记一笔会自动上传；打开页面时自动拉取最新记录。<br />
+          · 「生成云端 Excel」会把当前全部记录（含照片）做成一个 xlsx 存到云端，用 WPS / Excel 打开即可。<br />
+          · 「打开云端 Excel」可直接在手机查看，也可另存到「文件」App。</p>
+      </div>
+
       <div class="card">
         <label class="lb"><span class="n">●</span>数据文件状态</label>
         <div class="dfbox">
@@ -1835,6 +1873,220 @@ var Store = {
   }
 };
 
+/* ---------- 3b. 云端账本（Cloudflare D1 + R2） ----------
+   设计：本机仍是最快的读写层；云端负责多设备共用与长期保存。
+   - 拉取：云端记录按 id 覆盖本机（取 ts 较新者），云端已删除的 id 在本机也删掉
+   - 推送：把本机存在、云端没有或较旧的记录批量上传
+   - Excel：前端用现成的 RLX 生成，PUT 到 R2，随时可打开/另存
+*/
+var LS_CLOUD_TOKEN = 'RL_CLOUD_TOKEN_V1';
+var cloud = { ok:false, busy:false, token:'', lastSync:0, lastPull:0, msg:'未检测' };
+
+function cloudHeaders(jsonBody){
+  var h = {};
+  if(jsonBody) h['Content-Type'] = 'application/json';
+  if(cloud.token) h['X-Ledger-Token'] = cloud.token;
+  return h;
+}
+function cloudFetch(path, opts){
+  opts = opts || {};
+  opts.headers = Object.assign(cloudHeaders(opts.body), opts.headers || {});
+  opts.cache = 'no-store';
+  return fetch(path, opts).then(function(res){
+    if(res.status === 401){ cloudNeedKey(); throw new Error('需要访问口令'); }
+    if(!res.ok){
+      return res.text().then(function(t){
+        var m = t; try { var j = JSON.parse(t); m = j.error || t; } catch(e){}
+        throw new Error(m || ('HTTP ' + res.status));
+      });
+    }
+    return res.json();
+  });
+}
+function cloudNeedKey(){
+  cloud.ok = false;
+  $('#clKeyRow').style.display = 'flex';
+  cloudRender(false, '需要访问口令', '在这个页面填一次，之后会自动记住。');
+}
+function cloudSaveKey(){
+  var v = $('#clKeyInput').value.trim();
+  cloud.token = v;
+  try { localStorage.setItem(LS_CLOUD_TOKEN, v); } catch(e){}
+  $('#clKeyRow').style.display = 'none';
+  cloudPing();
+}
+function cloudRender(ok, name, sub){
+  var b = $('#clBadge');
+  if(!b) return;
+  b.className = 'clbadge' + (ok ? ' ok' : ' bad');
+  b.innerHTML = '<span class="dot"></span>' + (ok ? '已连接' : '未连接');
+  $('#clName').textContent = name || (ok ? '云端账本已就绪' : '云端不可用');
+  $('#clSub').textContent = sub || '';
+  var st = $('#topState');
+  if(st) st.textContent = ok ? '数据已存云端' : '数据暂存本机';
+  var badge = $('#iosAlert');
+  if(badge && ok) badge.style.display = 'none';
+}
+function cloudPing(){
+  return fetch('api/ping', { headers: cloudHeaders(), cache:'no-store' })
+    .then(function(res){
+      if(res.status === 401){ cloudNeedKey(); return false; }
+      if(!res.ok) throw new Error('HTTP ' + res.status);
+      return res.json();
+    }).then(function(j){
+      cloud.ok = !!(j && j.ok);
+      cloudRender(cloud.ok, cloud.ok ? '云端账本已就绪' : '云端返回异常',
+                  cloud.ok ? '每笔记录自动上传，多设备看到同一份账。' : '请检查 Cloudflare 部署');
+      return cloud.ok;
+    }).catch(function(e){
+      cloud.ok = false;
+      cloudRender(false, '云端连不上', (e && e.message ? e.message : '网络异常') + '；本地记录不受影响，可正常记账。');
+      return false;
+    });
+}
+/* 拉取云端 → 合并进本机（不覆盖更晚的本机记录） */
+function cloudPull(){
+  if(!cloud.ok) return Promise.resolve(0);
+  return cloudFetch('api/records').then(function(res){
+    var remote = res.records || [];
+    var gone = res.deleted || [];
+    var localMap = {};
+    records.forEach(function(r){ localMap[r.id] = r; });
+    var jobs = [];
+
+    /* 云端有、本机没有或本机较旧 → 存入本机 */
+    remote.forEach(function(r){
+      var local = localMap[r.id];
+      if(!local || (Number(r.ts) || 0) > (Number(local.ts) || 0)) jobs.push(Store.put(r));
+    });
+    /* 云端标记删除 → 本机也删 */
+    gone.forEach(function(d){
+      if(localMap[d.id]) jobs.push(Store.del(d.id));
+    });
+    /* 串行：先写入云端记录，再执行删除。并发时顺序错乱会导致“已删记录复活” */
+    var p = Promise.resolve();
+    jobs.forEach(function(job){ p = p.then(function(){ return job; }); });
+    return p.then(function(){
+      return Store.all();
+    }).then(function(all){
+      records = (all || []).sort(function(a,b){ return b.ts - a.ts; });
+      cloud.lastPull = Date.now();
+      renderHistory(); updateUsageTip();
+      return remote.length;
+    });
+  });
+}
+/* 把本机记录推到云端（云端按 id + ts 自动取较新） */
+function cloudPush(list){
+  var payload = list || records;
+  if(!cloud.ok || !payload.length) return Promise.resolve(0);
+  /* 分批，每批 ≤ 200 条，避免请求体过大（照片较占空间） */
+  var batches = [], i;
+  for(i = 0; i < payload.length; i += 200) batches.push(payload.slice(i, i + 200));
+  var p = Promise.resolve(0);
+  batches.forEach(function(batch){
+    p = p.then(function(n){
+      return cloudFetch('api/records', { method:'POST', body: JSON.stringify({ records: batch }) })
+        .then(function(res){ return n + (res.saved || batch.length); });
+    });
+  });
+  return p;
+}
+/* 一条记录变动后的增量同步：只推这一条，快且省流量 */
+function cloudPushOne(rec){
+  if(!cloud.ok || !rec) return Promise.resolve();
+  return cloudFetch('api/records', { method:'POST', body: JSON.stringify({ records:[rec] }) })
+    .then(function(){ cloud.lastSync = Date.now(); cloudRender(true, '云端账本已就绪', '最近同步：' + fmtTime(cloud.lastSync)); })
+    .catch(function(e){ cloudRender(false, '上传失败', e.message + '；记录已存本机，稍后可点「立即同步」重试。'); });
+}
+function cloudDeleteOne(id){
+  if(!cloud.ok || !id) return Promise.resolve();
+  return cloudFetch('api/records?id=' + encodeURIComponent(id), { method:'DELETE' })
+    .catch(function(e){ cloudRender(false, '云端删除失败', e.message + '；可点「立即同步」修正。'); });
+}
+/* 完整双向同步：先拉云端（含删除标记）→ 再把本机现有记录推上去。
+   顺序很重要：若先推后拉，本机尚未收到删除标记的记录会被推回云端“复活”。 */
+function cloudSyncAll(manual){
+  if(cloud.busy) return Promise.resolve();
+  if(!cloud.ok){
+    if(manual) toast('云端未连接，请先在「数据文件」页检查连接', true);
+    return Promise.resolve();
+  }
+  cloud.busy = true;
+  var b1 = $('#clSyncBtn'), b2 = $('#clExcelBtn');
+  if(b1) b1.disabled = true;
+  if(b2) b2.disabled = true;
+  if(manual) showMask('正在同步云端账本…', '上传本机记录');
+
+  return cloudPull().then(function(n){
+    if(manual) setMaskSub('正在上传本机记录…');
+    return cloudPush(records);
+  }).then(function(){
+    cloud.lastSync = Date.now();
+    cloudRender(true, '云端账本已就绪', '最近同步：' + fmtTime(cloud.lastSync));
+    if(manual){ hideMask(); toast('同步完成：' + records.length + ' 条记录'); }
+  }).catch(function(e){
+    console.error(e);
+    if(manual){ hideMask(); toast('同步失败：' + (e && e.message ? e.message : e), true); }
+    cloudRender(false, '同步失败', e && e.message ? e.message : '网络异常');
+  }).then(function(){
+    cloud.busy = false;
+    if(b1) b1.disabled = false;
+    if(b2) b2.disabled = false;
+  });
+}
+/* 生成云端 Excel：复用前端现成的 xlsx 生成器 */
+function cloudBuildExcel(){
+  if(!cloud.ok){ toast('云端未连接', true); return; }
+  if(!records.length){ toast('还没有记录可生成'); return; }
+  var btn = $('#clExcelBtn');
+  btn.disabled = true;
+  showMask('正在生成云端 Excel…', '0 / ' + records.length + ' 条');
+  prepareRecords(sortedAsc(records), function(done, total){
+    setMaskSub(done + ' / ' + total + ' 条记录');
+  }).then(function(recs){
+    var bytes = RLX.buildLedgerXlsx({ records:recs, cats:cats });
+    setMaskSub('正在上传到云端…');
+    return fetch('api/ledger.xlsx', {
+      method:'PUT',
+      headers: cloudHeaders(),
+      body: bytes,
+      cache:'no-store'
+    }).then(function(res){
+      if(res.status === 401){ cloudNeedKey(); throw new Error('需要访问口令'); }
+      if(!res.ok) return res.text().then(function(t){
+        var m = t; try { m = (JSON.parse(t).error) || t; } catch(e){} throw new Error(m);
+      });
+      return res.json();
+    }).then(function(){
+      hideMask();
+      toast('云端 Excel 已更新：' + recs.length + ' 条记录');
+      cloudRender(true, '云端账本已就绪', '云端 Excel 已更新 · ' + fmtTime(Date.now()));
+    });
+  }).catch(function(e){
+    console.error(e); hideMask();
+    toast('生成失败：' + (e && e.message ? e.message : e), true);
+  }).then(function(){ btn.disabled = false; });
+}
+function cloudOpenExcel(){
+  if(!cloud.ok){ toast('云端未连接', true); return; }
+  var btn = $('#clOpenBtn');
+  btn.disabled = true;
+  toast('正在读取云端 Excel…');
+  fetch('api/ledger.xlsx?download=1', { headers: cloudHeaders(), cache:'no-store' })
+    .then(function(res){
+      if(res.status === 401){ cloudNeedKey(); throw new Error('需要访问口令'); }
+      if(!res.ok) return res.text().then(function(t){
+        var m = t; try { m = (JSON.parse(t).error) || t; } catch(e){} throw new Error(m);
+      });
+      return res.blob();
+    }).then(function(blob){
+      downloadBlob(blob, '可回收物收货台账_云端.xlsx');
+    }).catch(function(e){
+      toast('打开失败：' + (e && e.message ? e.message : e), true);
+    }).then(function(){ btn.disabled = false; });
+}
+
 /* ---------- 4. 全局状态 ---------- */
 var cats = [];
 var records = [];
@@ -2129,6 +2381,7 @@ function saveRecord(){
     updateUsageTip();
     clearEntryForm();
     toast('已保存：' + rec.cat + ' ' + rec.weight + ' kg = ¥' + rec.amount.toFixed(2));
+    cloudPushOne(rec);         /* 自动同步到云端 */
     dfScheduleSync();          /* 已绑定数据文件时自动落盘 */
   }).catch(function(e){
     console.error(e);
@@ -2259,6 +2512,7 @@ function renderHistory(){
         records = records.filter(function(r){ return r.id !== id; });
         renderHistory(); updateUsageTip();
         toast('已删除');
+        cloudDeleteOne(id);    /* 同步删除到云端 */
         dfScheduleSync();
       }).catch(function(e){ console.error(e); toast('删除失败', true); });
     });
@@ -2575,6 +2829,8 @@ function mergeParsedIntoStore(parsed){
     return Store.all().then(function(all){
       records = (all || []).sort(function(a,b){ return b.ts - a.ts; });
       renderHistory(); updateUsageTip();
+      /* 导入的记录自动补传到云端 */
+      if(cloud.ok && (addCount || updCount)) cloudPush(prepared);
       return {
         add: addCount, upd: updCount, priceChanged: priceChanged,
         unknown: Object.keys(unknown), total: records.length
@@ -3142,6 +3398,15 @@ function bindEvents(){
     });
   }
 
+  /* 云端账本 */
+  $('#clSyncBtn').addEventListener('click', function(){ cloudSyncAll(true); });
+  $('#clExcelBtn').addEventListener('click', cloudBuildExcel);
+  $('#clOpenBtn').addEventListener('click', cloudOpenExcel);
+  $('#clKeyBtn').addEventListener('click', cloudSaveKey);
+  $('#clKeyInput').addEventListener('keydown', function(ev){
+    if(ev.key === 'Enter') cloudSaveKey();
+  });
+
   $('#clock').textContent = fmtTime(Date.now());
   setInterval(function(){ $('#clock').textContent = fmtTime(Date.now()); }, 20000);
 }
@@ -3153,6 +3418,9 @@ function bindEvents(){
   df.auto = !!prefs0.auto;
   df.lastSync = prefs0.lastSync || 0;
   df.size = prefs0.size || 0;
+
+  try { cloud.token = localStorage.getItem(LS_CLOUD_TOKEN) || ''; } catch(e){}
+  if(cloud.token) $('#clKeyInput').value = cloud.token;
 
   loadPrices();
   renderCats();
@@ -3186,12 +3454,20 @@ function bindEvents(){
     }).catch(function(e){ console.warn(e); dfRender(); });
   }
 
+  /* 启动顺序：本机 → 云端 → 本地数据文件。串行避免记录数组被并发覆盖。 */
   Store.init().then(function(){ return Store.all(); }).then(function(all){
     records = (all || []).sort(function(a,b){ return b.ts - a.ts; });
     renderHistory();
     updateUsageTip();
     dfRender();
     if(Store.fallback){ toast('提示：本机浏览器限制，已切换为轻量存储'); }
+    /* 云端自检 + 拉取（云端断网不影响本地记账） */
+    return cloudPing();
+  }).then(function(ok){
+    if(!ok) return 0;
+    return cloudPull();
+  }).then(function(n){
+    if(n > 0) toast('已从云端同步 ' + n + ' 条记录');
     return restoreDataFile();
   }).catch(function(e){
     console.error(e);
